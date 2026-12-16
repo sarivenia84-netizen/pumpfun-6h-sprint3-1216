@@ -123,6 +123,7 @@ function positionValue(state: BotState, mint: string, tokenAmount: bigint): bigi
 }
 
 function summarizeFlow(trades: readonly TapeTrade[]): FlowMetrics {
+  if (trades.length === 0) return { buyerCount: 0, netSol: 0n, largestSell: 0n };
   const buyers = new Set<string>();
   let netSol = 0n;
   let largestSell = 0n;
@@ -175,16 +176,16 @@ function createStrategy(): Bot {
     const buySlots = new Map<string, number>();
     for (const fill of fills) {
       if (fill.status !== 'filled') continue;
-      const quote = BigInt(fill.quote_lamports);
+      const quoteLamports = BigInt(fill.quote_lamports);
       if (fill.side === 'buy') {
         if (!buySlots.has(fill.mint)) buySlots.set(fill.mint, fill.slot);
-        if (quote >= MIN_ROUND_TRIP_LAMPORTS) qualifyingBuys.add(fill.mint);
+        if (quoteLamports >= MIN_ROUND_TRIP_LAMPORTS) qualifyingBuys.add(fill.mint);
         continue;
       }
 
       cooldownUntil.set(fill.mint, fill.slot + DEFAULT_PARAMS.COOLDOWN);
       if (BigInt(fill.token_amount) > 0n && !state.positions.has(fill.mint)) {
-        // A full exit permanently retires this mint, including sub-threshold buys.
+        // Retire this mint after a full exit, even for sub-threshold buys.
         completedRoundTrips.add(fill.mint);
         positions.delete(fill.mint);
       }
@@ -196,8 +197,8 @@ function createStrategy(): Bot {
     for (const [mint, holding] of state.positions) {
       const price = curvePrice(state, mint);
       const value = positionValue(state, mint, holding.token_amount) ?? 0n;
-      const existing = positions.get(mint);
-      if (existing === undefined) {
+      const track = positions.get(mint);
+      if (track === undefined) {
         positions.set(mint, {
           entrySol: holding.cost_lamports,
           lastAddPrice: price,
@@ -205,9 +206,9 @@ function createStrategy(): Bot {
           peakValue: value,
         });
       } else if (buySlots.has(mint)) {
-        // The strategy never adds; this only keeps accounting sound for external fills.
-        existing.entrySol = holding.cost_lamports;
-        existing.lastAddPrice = price;
+        // External fills only; the strategy itself never adds.
+        track.entrySol = holding.cost_lamports;
+        track.lastAddPrice = price;
       }
     }
     for (const mint of positions.keys()) {
