@@ -264,15 +264,17 @@ function entryEligibility(state: BotState, mint: string): EntryEligibility {
 
   const metrics = metricsFor(state, mint);
   const reserveSol = toSol(curve.real_quote_reserves);
-  const basic =
-    metrics.netSol >= DEFAULT_PARAMS.MIN_NET_SOL &&
-    metrics.buyerCount >= DEFAULT_PARAMS.MIN_BUYERS &&
+  const reserveInWindow =
     reserveSol >= DEFAULT_PARAMS.MIN_RESERVE_SOL &&
     reserveSol <= DEFAULT_PARAMS.MAX_RESERVE_SOL;
+  // Breadth entries use only the common checks above plus buyer breadth and reserves.
+  const basic = metrics.buyerCount >= DEFAULT_PARAMS.BREADTH_MIN_BUYERS && reserveInWindow;
   if (!basic) return { basic: false, strong: false };
 
-  // Momentum must be useful but not vertical, accelerating, and broadly distributed.
+  // Rotation entries additionally require flow, useful momentum, acceleration, and distribution.
   const strong =
+    metrics.netSol >= DEFAULT_PARAMS.MIN_NET_SOL &&
+    metrics.buyerCount >= DEFAULT_PARAMS.MIN_BUYERS &&
     metrics.windowUp >= DEFAULT_PARAMS.MIN_UP &&
     metrics.windowUp <= DEFAULT_PARAMS.MAX_UP &&
     metrics.olderNet > 0 &&
@@ -389,7 +391,10 @@ function placeBreadthEntry(
 ): boolean {
   if (!canOpenPosition(state, planner)) return false;
   const quote = minBigint(
-    toLamports(DEFAULT_PARAMS.BREADTH_STAKE),
+    toLamports(Math.min(
+      DEFAULT_PARAMS.BREADTH_STAKE,
+      DEFAULT_PARAMS.MAX_BREADTH_STAKE_SOL,
+    )),
     state.maxBuyLamports(mint),
     entryBudget(state, planner, equity),
   );
@@ -493,7 +498,7 @@ function planPyramids(state: BotState, planner: OrderPlanner, equity: number): v
     const price = currentPrice(state, mint);
     if (meta.lastAddPrice <= 0 || price < meta.lastAddPrice * (1 + DEFAULT_PARAMS.ADD_STEP)) continue;
 
-    // Cap total actual cost at 1.8x the first fill, not an ever-growing average entry.
+    // Cap total actual cost at MAX_POSITION_STAKE times the first fill, not an average entry.
     const cost = toSol(holding.cost_lamports);
     const remaining = meta.entrySol * DEFAULT_PARAMS.MAX_POSITION_STAKE - cost;
     const floor = toLamports(equity * DEFAULT_PARAMS.CASH_FLOOR);
@@ -527,33 +532,35 @@ export const strategy = { onHello, onBatch };
 
 export const DEFAULT_PARAMS = {
   WINDOW: 40,
-  MIN_AGE: 45,
-  MIN_NET_SOL: 1.0,
-  MIN_BUYERS: 5,
-  MIN_UP: 0.08,
-  MAX_UP: 0.30,
-  ACCEL_RATIO: 1.35,
+  MIN_AGE: 60,
+  MIN_NET_SOL: 2.0,
+  MIN_BUYERS: 8,
+  MIN_UP: 0.10,
+  MAX_UP: 0.25,
+  ACCEL_RATIO: 1.4,
   MAX_BUYER_SHARE: 0.40,
-  MIN_RESERVE_SOL: 3,
-  MAX_RESERVE_SOL: 200,
+  MIN_RESERVE_SOL: 5,
+  MAX_RESERVE_SOL: 150,
   COOLDOWN: 90,
-  EQ_FRAC: 0.06,
-  MIN_STAKE_SOL: 0.10,
-  MAX_STAKE_SOL: 0.6,
-  ADD_STEP: 0.08,
-  ADD_FRAC: 0.4,
-  ADD_MAX: 2,
-  MAX_POSITION_STAKE: 1.8,
-  STOP_LOSS: 0.07,
-  TRAIL_ARM: 0.06,
-  TRAIL: 0.10,
+  EQ_FRAC: 0.10,
+  MIN_STAKE_SOL: 0.15,
+  MAX_STAKE_SOL: 1.0,
+  ADD_STEP: 0.10,
+  ADD_FRAC: 0.5,
+  ADD_MAX: 4,
+  MAX_POSITION_STAKE: 2.5,
+  STOP_LOSS: 0.05,
+  TRAIL_ARM: 0.08,
+  TRAIL: 0.08,
   FADE_NET_SOL: 0.5,
-  BIG_SELL_SOL: 3,
-  MAX_HOLD: 150,
+  BIG_SELL_SOL: 2.0,
+  MAX_HOLD: 250,
   CASH_FLOOR: 0.10,
-  BREADTH_STAKE: 0.02,
-  PACE_SLOTS: 120,
-  MAX_ORDERS_PER_BATCH: 8,
+  BREADTH_STAKE: 0.015,
+  MAX_BREADTH_STAKE_SOL: 0.03,
+  BREADTH_MIN_BUYERS: 3,
+  PACE_SLOTS: 150,
+  MAX_ORDERS_PER_BATCH: 6,
   DRAWDOWN_GUARD: 0.15,
   MIN_ROUND_TRIP_SOL: 0.01,
   BUY_SLIPPAGE_BPS: 1500,
