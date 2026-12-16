@@ -1,9 +1,15 @@
-# Ladder Compounding Runner
+# pumpfun-6h-sprint3 — Ladder Compounding Runner
 
-A deterministic, six-hour pump.fun paper-trading strategy for Node 22. It keeps a 40-slot per-mint tape and waits for mature coins with broad buying, positive and accelerating inflow, controlled momentum, and no dominant buyer.
+Deterministic pump.fun paper-trading bot for the make.fun competition
+[Pump.fun 6H Paper Sprint (Dec 14)](https://make.fun/bounty/u-bryanphan-pump-fun-6h-paper-sprint-dec-14-0391a3c2),
+on the house template `pumpfun-replay` (`pumpfun-forward-6h`), ranked by net PnL.
 
-Entries risk 15% of marked equity, clamped to 0.10–2.00 SOL and harness limits. Winners can receive three half-entry ladder adds, while a 10% stop, armed trailing stop, flow fade, large-sell exit, and 200-slot time limit control risk. A cash floor and 20% peak-equity drawdown guard limit new exposure.
+Strategy: selective momentum entries from a rolling per-mint trade tape (net inflow,
+distinct buyers, acceleration, anti-bundle), equity-compounded sizing, ladder pyramiding
+into strength, ordered exits (stop, trailing, fade, big-sell, time), a breadth pacer that
+guarantees the 20-coin round-trip guardrail at tiny stakes, and a drawdown guard.
+Zero npm dependencies, erasable TypeScript for Node 22, no clock/randomness/network.
 
-To satisfy the round-trip breadth requirement, a pacer can make a 0.05 SOL entry when qualifying activity passes only the age, flow, buyer-count, and reserve checks. The pacer still respects cash and position limits. Completed qualifying round trips are counted from actual fills.
-
-Run with the replay harness using `node main.ts`; the vendored shim handles stdin/stdout and this strategy has no dependencies, clock access, randomness, environment reads, or network access.
+![competition](https://make.fun/badge/u-bryanphan-pump-fun-6h-paper-sprint-dec-14-0391a3c2.svg)
+![rank](https://make.fun/badge/u-bryanphan-pump-fun-6h-paper-sprint-dec-14-0391a3c2/sarivenia84-netizen/pumpfun-6h-sprint3-1216/rank.svg)
+![reward](https://make.fun/badge/u-bryanphan-pump-fun-6h-paper-sprint-dec-14-0391a3c2/sarivenia84-netizen/pumpfun-6h-sprint3-1216/reward.svg)
