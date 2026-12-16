@@ -53,6 +53,7 @@ const qualifyingBuySlot = new Map<string, number>();
 const completedRoundTrips = new Set<string>();
 let peakEquity = 0;
 let firstSlot: number | null = null;
+let lastBreadthSlot: number | null = null;
 
 function toSol(lamports: bigint): number {
   return Number(lamports) / Number(LAMPORTS_PER_SOL);
@@ -95,6 +96,7 @@ function reset(state: BotState): void {
   qualifyingBuySlot.clear();
   completedRoundTrips.clear();
   firstSlot = null;
+  lastBreadthSlot = null;
   peakEquity = toSol(state.cash);
 }
 
@@ -125,6 +127,7 @@ function processFills(state: BotState, fills: readonly Fill[]): void {
         existing.lastAddPrice = currentPrice(state, fill.mint);
       }
     } else if (BigInt(fill.token_amount) > 0n) {
+      cooldownUntil.set(fill.mint, fill.slot + DEFAULT_PARAMS.COOLDOWN);
       const boughtAt = qualifyingBuySlot.get(fill.mint);
       if (boughtAt !== undefined && fill.slot > boughtAt) {
         completedRoundTrips.add(fill.mint);
@@ -317,7 +320,11 @@ function makePlanner(state: BotState): OrderPlanner {
 }
 
 function canAddOrder(state: BotState, planner: OrderPlanner): boolean {
-  return planner.orders.length < state.hello.caps.max_orders_per_batch;
+  const cap = Math.min(
+    DEFAULT_PARAMS.MAX_ORDERS_PER_BATCH,
+    state.hello.caps.max_orders_per_batch,
+  );
+  return planner.orders.length < cap;
 }
 
 function canOpenPosition(state: BotState, planner: OrderPlanner): boolean {
@@ -400,12 +407,19 @@ function planEntries(
   const elapsed = firstSlot === null ? 0 : Math.max(0, state.slot - firstSlot);
   const paceTarget = Math.floor(elapsed / DEFAULT_PARAMS.PACE_SLOTS) + 1;
   const behindPace = completedRoundTrips.size < paceTarget;
+  const breadthDue =
+    lastBreadthSlot === null || state.slot - lastBreadthSlot >= DEFAULT_PARAMS.PACE_SLOTS;
 
-  if (behindPace) {
-    // Breadth has priority: one relaxed entry per batch, still subject to all hard limits.
+  if (behindPace && breadthDue) {
+    // Breadth has priority, but can place at most one entry every PACE_SLOTS.
     for (const mint of candidates) {
+      // Basic eligibility also checks this; keep the pacer's cooldown guard explicit.
+      if (state.slot < (cooldownUntil.get(mint) ?? -1)) continue;
       if (!entryEligibility(state, mint).basic) continue;
-      if (placeBreadthEntry(state, planner, mint, equity)) return;
+      if (placeBreadthEntry(state, planner, mint, equity)) {
+        lastBreadthSlot = state.slot;
+        return;
+      }
     }
   }
 
@@ -451,7 +465,7 @@ function planExits(state: BotState, planner: OrderPlanner): void {
     if (hasPending(state, mint, 'sell') || !canAddOrder(state, planner)) continue;
     const reason = exitReason(state, mint);
     if (reason === null) continue;
-    if (reason === 'stop') cooldownUntil.set(mint, state.slot + DEFAULT_PARAMS.COOLDOWN);
+    cooldownUntil.set(mint, state.slot + DEFAULT_PARAMS.COOLDOWN);
     // Exits are never sized down or blocked by the cash floor; one order sells every token.
     planner.orders.push({
       side: 'sell',
@@ -479,7 +493,7 @@ function planPyramids(state: BotState, planner: OrderPlanner, equity: number): v
     const price = currentPrice(state, mint);
     if (meta.lastAddPrice <= 0 || price < meta.lastAddPrice * (1 + DEFAULT_PARAMS.ADD_STEP)) continue;
 
-    // Cap total actual cost at 2.2x the first fill, not an ever-growing average entry.
+    // Cap total actual cost at 1.8x the first fill, not an ever-growing average entry.
     const cost = toSol(holding.cost_lamports);
     const remaining = meta.entrySol * DEFAULT_PARAMS.MAX_POSITION_STAKE - cost;
     const floor = toLamports(equity * DEFAULT_PARAMS.CASH_FLOOR);
@@ -513,33 +527,34 @@ export const strategy = { onHello, onBatch };
 
 export const DEFAULT_PARAMS = {
   WINDOW: 40,
-  MIN_AGE: 30,
-  MIN_NET_SOL: 0.6,
-  MIN_BUYERS: 4,
-  MIN_UP: 0.05,
-  MAX_UP: 0.40,
-  ACCEL_RATIO: 1.2,
-  MAX_BUYER_SHARE: 0.45,
+  MIN_AGE: 45,
+  MIN_NET_SOL: 1.0,
+  MIN_BUYERS: 5,
+  MIN_UP: 0.08,
+  MAX_UP: 0.30,
+  ACCEL_RATIO: 1.35,
+  MAX_BUYER_SHARE: 0.40,
   MIN_RESERVE_SOL: 3,
   MAX_RESERVE_SOL: 200,
-  COOLDOWN: 60,
-  EQ_FRAC: 0.15,
+  COOLDOWN: 90,
+  EQ_FRAC: 0.06,
   MIN_STAKE_SOL: 0.10,
-  MAX_STAKE_SOL: 2.0,
-  ADD_STEP: 0.06,
-  ADD_FRAC: 0.5,
-  ADD_MAX: 3,
-  MAX_POSITION_STAKE: 2.2,
-  STOP_LOSS: 0.10,
-  TRAIL_ARM: 0.10,
-  TRAIL: 0.15,
-  FADE_NET_SOL: 0.8,
+  MAX_STAKE_SOL: 0.6,
+  ADD_STEP: 0.08,
+  ADD_FRAC: 0.4,
+  ADD_MAX: 2,
+  MAX_POSITION_STAKE: 1.8,
+  STOP_LOSS: 0.07,
+  TRAIL_ARM: 0.06,
+  TRAIL: 0.10,
+  FADE_NET_SOL: 0.5,
   BIG_SELL_SOL: 3,
-  MAX_HOLD: 200,
+  MAX_HOLD: 150,
   CASH_FLOOR: 0.10,
-  BREADTH_STAKE: 0.05,
-  PACE_SLOTS: 180,
-  DRAWDOWN_GUARD: 0.20,
+  BREADTH_STAKE: 0.02,
+  PACE_SLOTS: 120,
+  MAX_ORDERS_PER_BATCH: 8,
+  DRAWDOWN_GUARD: 0.15,
   MIN_ROUND_TRIP_SOL: 0.01,
   BUY_SLIPPAGE_BPS: 1500,
   EXIT_SLIPPAGE_BPS: 10000,
