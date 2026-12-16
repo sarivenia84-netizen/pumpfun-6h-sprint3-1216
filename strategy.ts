@@ -54,6 +54,7 @@ const completedRoundTrips = new Set<string>();
 let peakEquity = 0;
 let firstSlot: number | null = null;
 let lastBreadthSlot: number | null = null;
+let lastRotationEntrySlot: number | null = null;
 
 function toSol(lamports: bigint): number {
   return Number(lamports) / Number(LAMPORTS_PER_SOL);
@@ -97,6 +98,7 @@ function reset(state: BotState): void {
   completedRoundTrips.clear();
   firstSlot = null;
   lastBreadthSlot = null;
+  lastRotationEntrySlot = null;
   peakEquity = toSol(state.cash);
 }
 
@@ -430,10 +432,21 @@ function planEntries(
 
   const drawdown = peakEquity > 0 ? (peakEquity - equity) / peakEquity : 0;
   if (drawdown >= DEFAULT_PARAMS.DRAWDOWN_GUARD) return;
+  if (
+    lastRotationEntrySlot !== null &&
+    state.slot - lastRotationEntrySlot < DEFAULT_PARAMS.ROTATION_GAP_SLOTS
+  ) {
+    return;
+  }
   for (const mint of candidates) {
     if (!canOpenPosition(state, planner)) return;
-    if (entryEligibility(state, mint).strong) {
-      placeRotationEntry(state, planner, mint, equity);
+    if (
+      entryEligibility(state, mint).strong &&
+      placeRotationEntry(state, planner, mint, equity)
+    ) {
+      // Only successful rotation entries advance this clock; breadth fills never do.
+      lastRotationEntrySlot = state.slot;
+      return;
     }
   }
 }
@@ -532,36 +545,37 @@ export const strategy = { onHello, onBatch };
 
 export const DEFAULT_PARAMS = {
   WINDOW: 40,
-  MIN_AGE: 60,
-  MIN_NET_SOL: 2.0,
-  MIN_BUYERS: 8,
-  MIN_UP: 0.10,
-  MAX_UP: 0.25,
-  ACCEL_RATIO: 1.4,
-  MAX_BUYER_SHARE: 0.40,
-  MIN_RESERVE_SOL: 5,
-  MAX_RESERVE_SOL: 150,
+  MIN_AGE: 90,
+  MIN_NET_SOL: 4.0,
+  MIN_BUYERS: 12,
+  MIN_UP: 0.12,
+  MAX_UP: 0.22,
+  ACCEL_RATIO: 1.5,
+  MAX_BUYER_SHARE: 0.35,
+  MIN_RESERVE_SOL: 8,
+  MAX_RESERVE_SOL: 120,
+  ROTATION_GAP_SLOTS: 20,
   COOLDOWN: 90,
-  EQ_FRAC: 0.10,
-  MIN_STAKE_SOL: 0.15,
-  MAX_STAKE_SOL: 1.0,
-  ADD_STEP: 0.10,
+  EQ_FRAC: 0.20,
+  MIN_STAKE_SOL: 0.25,
+  MAX_STAKE_SOL: 2.0,
+  ADD_STEP: 0.12,
   ADD_FRAC: 0.5,
-  ADD_MAX: 4,
-  MAX_POSITION_STAKE: 2.5,
-  STOP_LOSS: 0.05,
-  TRAIL_ARM: 0.08,
-  TRAIL: 0.08,
-  FADE_NET_SOL: 0.5,
+  ADD_MAX: 3,
+  MAX_POSITION_STAKE: 2.2,
+  STOP_LOSS: 0.10,
+  TRAIL_ARM: 0.15,
+  TRAIL: 0.15,
+  FADE_NET_SOL: 0.6,
   BIG_SELL_SOL: 2.0,
-  MAX_HOLD: 250,
+  MAX_HOLD: 400,
   CASH_FLOOR: 0.10,
   BREADTH_STAKE: 0.015,
   MAX_BREADTH_STAKE_SOL: 0.03,
   BREADTH_MIN_BUYERS: 3,
   PACE_SLOTS: 150,
   MAX_ORDERS_PER_BATCH: 6,
-  DRAWDOWN_GUARD: 0.15,
+  DRAWDOWN_GUARD: 0.25,
   MIN_ROUND_TRIP_SOL: 0.01,
   BUY_SLIPPAGE_BPS: 1500,
   EXIT_SLIPPAGE_BPS: 10000,
