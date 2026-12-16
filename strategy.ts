@@ -424,7 +424,11 @@ function planEntries(
     for (const mint of candidates) {
       // Basic eligibility also checks this; keep the pacer's cooldown guard explicit.
       if (state.slot < (cooldownUntil.get(mint) ?? -1)) continue;
-      if (!entryEligibility(state, mint).basic) continue;
+      if (completedRoundTrips.has(mint)) continue;
+      const el = entryEligibility(state, mint);
+      if (!el.basic) continue;
+      const m = metricsFor(state, mint);
+      if (m.netSol < 1.0 || m.windowUp < 0.02) continue;
       if (placeBreadthEntry(state, planner, mint, equity)) {
         lastBreadthSlot = state.slot;
         return;
@@ -556,10 +560,10 @@ export const DEFAULT_PARAMS = {
   MAX_UP: 0.22,
   ACCEL_RATIO: 1.6,
   MAX_BUYER_SHARE: 0.30,
-  MIN_RESERVE_SOL: 8,
-  MAX_RESERVE_SOL: 120,
+  MIN_RESERVE_SOL: 20,
+  MAX_RESERVE_SOL: 60,
   ROTATION_GAP_SLOTS: 30,
-  MAX_ROTATION_ENTRIES: 90,
+  MAX_ROTATION_ENTRIES: 0,
   COOLDOWN: 90,
   EQ_FRAC: 0.25,
   MIN_STAKE_SOL: 0.25,
@@ -568,17 +572,17 @@ export const DEFAULT_PARAMS = {
   ADD_FRAC: 0.5,
   ADD_MAX: 3,
   MAX_POSITION_STAKE: 2.2,
-  STOP_LOSS: 0.10,
-  TRAIL_ARM: 0.15,
-  TRAIL: 0.15,
+  STOP_LOSS: 0.07,
+  TRAIL_ARM: 0.08,
+  TRAIL: 0.08,
   FADE_NET_SOL: 0.6,
   BIG_SELL_SOL: 2.0,
-  MAX_HOLD: 400,
+  MAX_HOLD: 150,
   CASH_FLOOR: 0.10,
   BREADTH_STAKE: 0.015,
   MAX_BREADTH_STAKE_SOL: 0.03,
-  BREADTH_MIN_BUYERS: 3,
-  PACE_SLOTS: 150,
+  BREADTH_MIN_BUYERS: 6,
+  PACE_SLOTS: 600,
   MAX_ORDERS_PER_BATCH: 6,
   DRAWDOWN_GUARD: 0.25,
   MIN_ROUND_TRIP_SOL: 0.01,
