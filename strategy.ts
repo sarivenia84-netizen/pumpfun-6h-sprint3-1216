@@ -55,6 +55,7 @@ let peakEquity = 0;
 let firstSlot: number | null = null;
 let lastBreadthSlot: number | null = null;
 let lastRotationEntrySlot: number | null = null;
+let rotationEntryCount = 0;
 
 function toSol(lamports: bigint): number {
   return Number(lamports) / Number(LAMPORTS_PER_SOL);
@@ -99,6 +100,7 @@ function reset(state: BotState): void {
   firstSlot = null;
   lastBreadthSlot = null;
   lastRotationEntrySlot = null;
+  rotationEntryCount = 0;
   peakEquity = toSol(state.cash);
 }
 
@@ -431,6 +433,7 @@ function planEntries(
   }
 
   const drawdown = peakEquity > 0 ? (peakEquity - equity) / peakEquity : 0;
+  if (rotationEntryCount >= DEFAULT_PARAMS.MAX_ROTATION_ENTRIES) return;
   if (drawdown >= DEFAULT_PARAMS.DRAWDOWN_GUARD) return;
   if (
     lastRotationEntrySlot !== null &&
@@ -444,6 +447,7 @@ function planEntries(
       entryEligibility(state, mint).strong &&
       placeRotationEntry(state, planner, mint, equity)
     ) {
+      rotationEntryCount += 1;
       // Only successful rotation entries advance this clock; breadth fills never do.
       lastRotationEntrySlot = state.slot;
       return;
@@ -546,19 +550,20 @@ export const strategy = { onHello, onBatch };
 export const DEFAULT_PARAMS = {
   WINDOW: 40,
   MIN_AGE: 90,
-  MIN_NET_SOL: 4.0,
-  MIN_BUYERS: 12,
-  MIN_UP: 0.12,
+  MIN_NET_SOL: 6.0,
+  MIN_BUYERS: 15,
+  MIN_UP: 0.14,
   MAX_UP: 0.22,
-  ACCEL_RATIO: 1.5,
-  MAX_BUYER_SHARE: 0.35,
+  ACCEL_RATIO: 1.6,
+  MAX_BUYER_SHARE: 0.30,
   MIN_RESERVE_SOL: 8,
   MAX_RESERVE_SOL: 120,
-  ROTATION_GAP_SLOTS: 20,
+  ROTATION_GAP_SLOTS: 30,
+  MAX_ROTATION_ENTRIES: 90,
   COOLDOWN: 90,
-  EQ_FRAC: 0.20,
+  EQ_FRAC: 0.25,
   MIN_STAKE_SOL: 0.25,
-  MAX_STAKE_SOL: 2.0,
+  MAX_STAKE_SOL: 2.5,
   ADD_STEP: 0.12,
   ADD_FRAC: 0.5,
   ADD_MAX: 3,
